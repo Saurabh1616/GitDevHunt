@@ -1,14 +1,14 @@
 import React from "react";
 import Link from "next/link";
-import { Radar } from "lucide-react";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 export function Footer() {
   return (
     <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <Radar className="h-4 w-4 text-emerald-500" />
+          <div className="flex items-center gap-2.5">
+            <BrandLogo size={22} />
             <span className="text-sm font-semibold tracking-tight">
               DevHunt
             </span>

@@ -9,7 +9,6 @@ import {
   Menu,
   Moon,
   Network,
-  Radar,
   Search,
   Shuffle,
   Sparkles,
@@ -20,6 +19,7 @@ import {
 import { cn } from "@/lib/utils/cn";
 import { useTheme } from "@/components/layout/theme-provider";
 import { Button } from "@/components/ui/button";
+import { BrandLogo } from "@/components/ui/brand-logo";
 
 const NAV_LINKS = [
   { href: "/", label: "Radar", icon: Flame },
@@ -57,10 +57,8 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2 group">
-            <div className="flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] text-emerald-500">
-              <Radar className="h-4 w-4" />
-            </div>
+          <Link href="/" className="flex items-center gap-2.5 group">
+            <BrandLogo size={28} className="transition-transform duration-150 group-hover:scale-105" />
             <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
               DevHunt
             </span>
