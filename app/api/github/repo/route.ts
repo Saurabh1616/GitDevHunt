@@ -15,13 +15,14 @@ export async function GET(request: Request) {
   const owner = searchParams.get("owner")?.trim() || "";
   const repo = searchParams.get("repo")?.trim() || "";
   const path = searchParams.get("path")?.trim() || "";
+  const branch = searchParams.get("branch")?.trim() || "HEAD";
 
   if (!owner || !repo) {
     return NextResponse.json({ error: "owner and repo are required" }, { status: 400 });
   }
 
   if (path) {
-    const fileRes = await fetchGitHubFileContent(owner, repo, path);
+    const fileRes = await fetchGitHubFileContent(owner, repo, path, branch);
     if (fileRes.error) {
       return NextResponse.json({ error: fileRes.error }, { status: 400 });
     }

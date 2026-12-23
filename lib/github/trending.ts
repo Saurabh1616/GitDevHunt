@@ -37,8 +37,10 @@ interface CacheEntry {
   expiresAt: number;
 }
 
-const CACHE_TTL_MS = 15 * 60 * 1000;
+const CACHE_TTL_MS = 30 * 60 * 1000;
+const REVALIDATE_SECONDS = 1800;
 const cache = new Map<string, CacheEntry>();
+const inflightTrending = new Map<string, Promise<GitHubTrendingResponse>>();
 
 export function buildGitHubHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
@@ -77,6 +79,45 @@ export async function fetchGitHubTrending(
   if (!fresh && hit && hit.expiresAt > Date.now()) {
     return { ...hit.data, cached: true };
   }
+
+  const existing = !fresh ? inflightTrending.get(cacheKey) : undefined;
+  if (existing) {
+    return existing;
+  }
+
+  const task = loadGitHubTrending({
+    preset,
+    language,
+    topic,
+    period,
+    sort,
+    query,
+    perPage,
+    cacheKey,
+    staleEntry: hit,
+  }).finally(() => {
+    inflightTrending.delete(cacheKey);
+  });
+
+  if (!fresh) {
+    inflightTrending.set(cacheKey, task);
+  }
+  return task;
+}
+
+async function loadGitHubTrending(params: {
+  preset: RepoPreset;
+  language: string;
+  topic: string;
+  period: "daily" | "weekly" | "monthly" | "all";
+  sort: "stars" | "updated" | "forks";
+  query: string;
+  perPage: number;
+  cacheKey: string;
+  staleEntry?: CacheEntry;
+}): Promise<GitHubTrendingResponse> {
+  const { preset, language, topic, period, sort, query, perPage, cacheKey, staleEntry: hit } =
+    params;
 
   const qualifiers: string[] = [];
   if (query.trim()) {
@@ -153,7 +194,7 @@ export async function fetchGitHubTrending(
   try {
     const res = await fetch(url.toString(), {
       headers: buildGitHubHeaders(),
-      next: { revalidate: 900 },
+      next: { revalidate: REVALIDATE_SECONDS },
     });
 
     const limitHeader = res.headers.get("x-ratelimit-limit");
@@ -167,11 +208,14 @@ export async function fetchGitHubTrending(
     };
 
     if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      const message =
-        res.status === 403 && rateLimit.remaining === 0
-          ? "GitHub Search API quota (10/min unauthenticated) reached. Wait ~30s or add GITHUB_TOKEN in .env.local for 30/min."
-          : (errBody as { message?: string }).message || `GitHub API returned status ${res.status}`;
+      const errBody = (await res.json().catch(() => ({}))) as { message?: string };
+      const isRateLimit =
+        res.status === 429 ||
+        (res.status === 403 &&
+          (rateLimit.remaining === 0 || /rate limit/i.test(errBody.message || "")));
+      const message = isRateLimit
+        ? "GitHub Search API quota reached temporarily. Please try again in a minute."
+        : errBody.message || `GitHub API returned status ${res.status}`;
 
       if (hit) {
         return { ...hit.data, cached: true, rateLimit, error: message };

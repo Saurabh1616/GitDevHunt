@@ -74,15 +74,32 @@ export function RepoDetailClient({ detail, initialDiagram }: RepoDetailClientPro
     setLoadingFile(true);
     setFileError("");
     setFileContent("");
+    const branch = repo.default_branch || "HEAD";
     try {
       const res = await fetch(
         `/api/github/repo?owner=${encodeURIComponent(owner)}&repo=${encodeURIComponent(
           repoName
-        )}&path=${encodeURIComponent(path)}`
+        )}&path=${encodeURIComponent(path)}&branch=${encodeURIComponent(branch)}`
       );
       const data = (await res.json()) as { content?: string; error?: string };
       if (!res.ok) {
-        setFileError(data.error || "Unable to preview file.");
+        // Fallback directly to raw.githubusercontent.com in the browser if API proxy fails
+        const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+        const rawRes = await fetch(
+          `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(
+            repoName
+          )}/${encodeURIComponent(branch)}/${encodedPath}`
+        );
+        if (rawRes.ok) {
+          const text = await rawRes.text();
+          if (text.length > 150_000) {
+            setFileError("File is larger than 150 KB; view directly on GitHub.");
+          } else {
+            setFileContent(text);
+          }
+        } else {
+          setFileError(data.error || "Unable to preview file.");
+        }
       } else {
         setFileContent(data.content || "");
       }

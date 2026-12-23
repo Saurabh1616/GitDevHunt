@@ -6,9 +6,10 @@ import { checkRateLimit, getClientIp } from "@/lib/utils/rate-limit";
 const schema = z.object({
   owner: z.string().trim().min(1).max(100),
   repo: z.string().trim().min(1).max(100),
-  maxFiles: z.number().int().min(5).max(30).optional(),
+  maxFiles: z.number().int().min(5).max(45).optional(),
+  maxFileBytes: z.number().int().min(10_000).max(150_000).optional(),
   includeExtensions: z.array(z.string()).optional(),
-  excludePattern: z.string().max(100).optional(),
+  excludePattern: z.string().max(200).optional(),
 });
 
 export async function POST(request: Request) {

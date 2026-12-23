@@ -72,3 +72,17 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(161, 161, 170, 0.4);
 }
+
+/* Animated directional flow along hovered GitDiagram pipelines */
+@keyframes diagram-pipeline-flow {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.pipeline-flow-active {
+  animation: diagram-pipeline-flow 0.75s linear infinite;
+}

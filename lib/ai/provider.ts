@@ -18,7 +18,7 @@ export function getAIConfig(): AIConfig | null {
         process.env.AI_PROVIDER === "gemini"
           ? process.env.AI_API_KEY || process.env.GEMINI_API_KEY
           : process.env.GEMINI_API_KEY,
-      defaultModel: "gemini-2.0-flash",
+      defaultModel: "gemini-2.5-flash",
     },
     {
       provider: "groq",
@@ -34,7 +34,7 @@ export function getAIConfig(): AIConfig | null {
         process.env.AI_PROVIDER === "openrouter"
           ? process.env.AI_API_KEY || process.env.OPENROUTER_API_KEY
           : process.env.OPENROUTER_API_KEY,
-      defaultModel: "google/gemini-2.0-flash-exp:free",
+      defaultModel: "google/gemini-2.5-flash",
     },
     {
       provider: "openai",
@@ -70,6 +70,31 @@ export function getAIConfig(): AIConfig | null {
   return null;
 }
 
+function parseJsonLoose<T>(raw: string): T | null {
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)```/i);
+    if (fenced) {
+      try {
+        return JSON.parse(fenced[1].trim()) as T;
+      } catch {
+        return null;
+      }
+    }
+    const start = raw.indexOf("{");
+    const end = raw.lastIndexOf("}");
+    if (start !== -1 && end > start) {
+      try {
+        return JSON.parse(raw.slice(start, end + 1)) as T;
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
 export async function callAIJson<T>(
   systemPrompt: string,
   userPrompt: string
@@ -97,7 +122,7 @@ export async function callAIJson<T>(
             },
           ],
           generationConfig: {
-            temperature: 0.4,
+            temperature: 0.35,
             responseMimeType: "application/json",
           },
         }),
@@ -108,7 +133,8 @@ export async function callAIJson<T>(
       };
       const text = json.candidates?.[0]?.content?.parts?.[0]?.text;
       if (!text) return null;
-      return { data: JSON.parse(text) as T, provider: `Gemini (${cfg.model})` };
+      const parsed = parseJsonLoose<T>(text);
+      return parsed ? { data: parsed, provider: `Gemini (${cfg.model})` } : null;
     }
 
     const baseUrls: Record<Exclude<ProviderName, "gemini">, string> = {
@@ -125,7 +151,7 @@ export async function callAIJson<T>(
       },
       body: JSON.stringify({
         model: cfg.model,
-        temperature: 0.4,
+        temperature: 0.35,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: systemPrompt },
@@ -139,7 +165,8 @@ export async function callAIJson<T>(
     };
     const text = json.choices?.[0]?.message?.content;
     if (!text) return null;
-    return { data: JSON.parse(text) as T, provider: `${cfg.provider} (${cfg.model})` };
+    const parsed = parseJsonLoose<T>(text);
+    return parsed ? { data: parsed, provider: `${cfg.provider} (${cfg.model})` } : null;
   } catch {
     return null;
   }
@@ -157,6 +184,64 @@ export interface RepoSummaryInput {
   readmeExcerpt: string;
 }
 
+function cleanMarkdownLine(line: string): string {
+  return line
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[*_`~]/g, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function parseReadmeSections(readme: string): {
+  intro: string[];
+  bullets: string[];
+  headings: string[];
+  installCmds: string[];
+} {
+  const lines = readme.split("\n");
+  const intro: string[] = [];
+  const bullets: string[] = [];
+  const headings: string[] = [];
+  const installCmds: string[] = [];
+
+  let inCode = false;
+  for (const raw of lines) {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith("```")) {
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) {
+      if (/^(npm|pnpm|yarn|bun|pip|uv|cargo|go|docker|git)\s+/i.test(trimmed) && installCmds.length < 4) {
+        installCmds.push(trimmed.slice(0, 90));
+      }
+      continue;
+    }
+    if (!trimmed || trimmed.startsWith("![") || trimmed.startsWith("[![") || trimmed.startsWith("<")) {
+      continue;
+    }
+    if (/^#{1,3}\s+/.test(trimmed)) {
+      const h = cleanMarkdownLine(trimmed.replace(/^#{1,3}\s+/, ""));
+      if (h && h.length < 60 && headings.length < 8) headings.push(h);
+      continue;
+    }
+    if (/^[-*+]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
+      const b = cleanMarkdownLine(trimmed.replace(/^([-*+]|\d+\.)\s+/, ""));
+      if (b.length > 18 && b.length < 180 && bullets.length < 6) {
+        bullets.push(b);
+      }
+      continue;
+    }
+    const clean = cleanMarkdownLine(trimmed);
+    if (clean.length > 32 && intro.length < 3) {
+      intro.push(clean);
+    }
+  }
+
+  return { intro, bullets, headings, installCmds };
+}
+
 export async function generateRepoSummary(input: RepoSummaryInput): Promise<RepoAISummary> {
   const systemPrompt =
     "You are an elite software architect helping developers quickly understand viral and helpful GitHub repositories. Return strictly valid JSON.";
@@ -166,8 +251,8 @@ export async function generateRepoSummary(input: RepoSummaryInput): Promise<Repo
 - whyViralOrHelpful (string, explain why developers star/use this repo)
 - problemItSolves (string)
 - targetAudience (string)
-- keyFeatures (string[], 4-5 items derived from description/README/structure)
-- architectureOverview (string, how the folders/stack fit together)
+- keyFeatures (string[], 4-5 concrete items derived from README/structure)
+- architectureOverview (string, how the folders/routes/stack fit together)
 - gettingStartedTips (string[], 3 practical steps/files to inspect first)
 - beginnerExplanation (string, friendly "Explain Like I'm a Beginner" explanation with an everyday analogy)
 
@@ -177,9 +262,9 @@ Primary Language: ${input.language || "Mixed"}
 All Languages: ${input.languages.join(", ") || "N/A"}
 Topics: ${input.topics.join(", ") || "None"}
 Stars: ${input.stars} | Forks: ${input.forks}
-Top Repo Paths: ${input.topPaths.slice(0, 25).join(", ")}
+Top Repo Paths: ${input.topPaths.slice(0, 30).join(", ")}
 README Excerpt:
-${input.readmeExcerpt.slice(0, 2500)}`;
+${input.readmeExcerpt.slice(0, 3000)}`;
 
   const aiRes = await callAIJson<
     Omit<RepoAISummary, "generatedBy" | "provider" | "generatedAt">
@@ -194,38 +279,64 @@ ${input.readmeExcerpt.slice(0, 2500)}`;
     };
   }
 
-  // Deterministic metadata & README/tree fallback
+  // Real README & structure-parsed brief (no generic boilerplate)
+  const parsed = parseReadmeSections(input.readmeExcerpt || "");
   const langLabel = input.languages.slice(0, 3).join(", ") || input.language || "multi-language";
-  const topicLabel = input.topics.slice(0, 5).join(", ") || "software engineering";
-  const desc = input.description || `${input.full_name} is an open-source repository on GitHub.`;
+  const topDirs = Array.from(
+    new Set(
+      input.topPaths
+        .map((p) => (p.includes("/") ? p.split("/").slice(0, p.startsWith("src/") ? 2 : 1).join("/") : ""))
+        .filter((d) => d && !d.startsWith(".next") && d !== "public")
+    )
+  ).slice(0, 6);
 
-  const readmeLines = input.readmeExcerpt
-    .split("\n")
-    .map((l) => l.trim())
-    .filter((l) => l && !l.startsWith("#") && !l.startsWith("![") && !l.startsWith("<") && l.length > 25)
-    .slice(0, 4);
+  const rootManifests = input.topPaths
+    .filter((p) => !p.includes("/") && /(package\.json|pyproject\.toml|cargo\.toml|go\.mod|dockerfile|readme\.md|\.env\.example)/i.test(p))
+    .slice(0, 5);
+
+  const routes = input.topPaths
+    .filter((p) => /\/(page|route)\.(tsx?|jsx?)$/.test(p) || /^(src\/)?app\/(page|route)\.(tsx?|jsx?)$/.test(p))
+    .slice(0, 5);
+
+  const desc = input.description || parsed.intro[0] || `${input.full_name} is an open-source ${langLabel} project.`;
+
+  const keyFeatures =
+    parsed.bullets.length >= 2
+      ? parsed.bullets.slice(0, 5)
+      : parsed.headings.length >= 2
+      ? parsed.headings.slice(0, 5).map((h) => `Covers ${h} (from README)`)
+      : [
+          `Built with ${langLabel}${routes.length ? ` (${routes.length}+ app/API routes indexed)` : ""}`,
+          `Core modules organized across ${topDirs.join(", ") || "repository root"}`,
+          ...(input.topics.length ? [`Focused on ${input.topics.slice(0, 4).join(", ")}`] : []),
+          ...(parsed.intro[0] ? [parsed.intro[0].slice(0, 140)] : []),
+        ].slice(0, 5);
+
+  const gettingStartedTips: string[] = [];
+  if (parsed.installCmds.length > 0) {
+    gettingStartedTips.push(`Run: ${parsed.installCmds[0]}`);
+  }
+  if (rootManifests.length > 0) {
+    gettingStartedTips.push(`Inspect root config files first: ${rootManifests.join(", ")}`);
+  }
+  if (routes.length > 0) {
+    gettingStartedTips.push(`Trace entry routes directly: ${routes.slice(0, 3).join(", ")}`);
+  }
+  gettingStartedTips.push("Switch to GitDiagram to hover nodes and trace live import/API dependencies.");
+
+  const summaryText = parsed.intro[0]
+    ? `${desc} ${parsed.intro[0] !== desc ? parsed.intro[0] : ""}`.trim().slice(0, 320)
+    : `${input.full_name} is built with ${langLabel}. ${desc}`;
 
   return {
-    simpleExplanation: `${input.full_name} is built with ${langLabel}. ${desc}`,
-    whyViralOrHelpful: `With ${input.stars.toLocaleString()} stars and ${input.forks.toLocaleString()} forks, developers rely on it for ${topicLabel} workflows because it packages a focused open-source solution ready to inspect or fork.`,
-    problemItSolves: `Reduces boilerplate and engineering overhead in ${topicLabel} by giving developers a tested, inspectable implementation.`,
-    targetAudience: `Developers, indie builders, and engineering teams working with ${langLabel} (${topicLabel}).`,
-    keyFeatures:
-      readmeLines.length >= 2
-        ? readmeLines
-        : [
-            `Primary implementation in ${langLabel}`,
-            `Organized across ${input.topPaths.slice(0, 4).join(", ") || "repository modules"}`,
-            `Tagged under ${topicLabel}`,
-            "Open-source repository ready to clone, fork, or explore via GitDiagram",
-          ],
-    architectureOverview: `Top-level structure spans ${input.topPaths.slice(0, 8).join(", ") || "root files"} written primarily in ${langLabel}. Inspect the interactive GitDiagram below to trace module boundaries and data flow.`,
-    gettingStartedTips: [
-      `Read README.md and check manifest files in the root (${input.topPaths.filter((p) => !p.includes("/")).slice(0, 4).join(", ") || "root"})`,
-      "Use the interactive GitDiagram below to locate entry points and core modules",
-      `Clone the repo or browse the file tree for ${input.language || "source"} entry files`,
-    ],
-    beginnerExplanation: `Imagine ${input.full_name} as a well-organized toolbox built with ${langLabel}: ${desc} Instead of writing every piece from scratch, developers use its ready-made building blocks to ship faster.`,
+    simpleExplanation: summaryText,
+    whyViralOrHelpful: `At ${input.stars.toLocaleString()} stars and ${input.forks.toLocaleString()} forks, ${input.full_name} stands out for providing a focused, readable ${langLabel} codebase${input.topics.length ? ` around ${input.topics.slice(0, 3).join(", ")}` : ""}${routes.length ? ` with clear route boundaries` : ""}.`,
+    problemItSolves: parsed.intro[1] || desc,
+    targetAudience: `Developers and teams building with ${langLabel}${input.topics.length ? ` (${input.topics.slice(0, 3).join(", ")})` : ""}.`,
+    keyFeatures,
+    architectureOverview: `Source is organized into ${topDirs.join(", ") || "root modules"}${routes.length ? `, exposing entry points at ${routes.slice(0, 4).join(", ")}` : ""} written in ${langLabel}.`,
+    gettingStartedTips: gettingStartedTips.slice(0, 4),
+    beginnerExplanation: `${input.full_name} works like a pre-organized ${langLabel} project: ${desc}${topDirs.length ? ` The main parts live in ${topDirs.slice(0, 3).join(", ")},` : ""} so you can open the GitDiagram tab to see how each file connects before reading the code.`,
     generatedBy: "metadata-fallback",
     generatedAt: new Date().toISOString(),
   };

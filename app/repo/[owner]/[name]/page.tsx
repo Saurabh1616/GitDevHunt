@@ -5,6 +5,7 @@ import { AlertTriangle } from "lucide-react";
 import { fetchGitHubRepoFullDetail } from "@/lib/github/repo-detail";
 import { generateGitDiagram } from "@/lib/github/diagram";
 import { RepoDetailClient } from "@/components/github/repo-detail-client";
+import { RepoDetailFallback } from "@/components/github/repo-detail-fallback";
 import { Button } from "@/components/ui/button";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +29,10 @@ export default async function RepoDetailPage({
 }) {
   const { owner, name } = await params;
   const res = await fetchGitHubRepoFullDetail(owner, name);
+
+  if (res.rateLimited) {
+    return <RepoDetailFallback owner={owner} repo={name} serverResetAt={res.resetAt} />;
+  }
 
   if (res.error || !res.data) {
     return (

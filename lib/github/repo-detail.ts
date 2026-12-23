@@ -8,8 +8,18 @@ import type {
   GitHubTreeNode,
 } from "@/types/database";
 
+export interface RepoDetailResult {
+  data?: GitHubRepoFullDetail;
+  error?: string;
+  status?: number;
+  rateLimited?: boolean;
+  resetAt?: string | null;
+}
+
 const detailCache = new Map<string, { data: GitHubRepoFullDetail; expiresAt: number }>();
-const DETAIL_TTL_MS = 10 * 60 * 1000;
+const inflightDetails = new Map<string, Promise<RepoDetailResult>>();
+const DETAIL_TTL_MS = 30 * 60 * 1000;
+const REVALIDATE_SECONDS = 1800;
 
 export function parseGitHubRepoInput(raw: string): { owner: string; repo: string } | null {
   const trimmed = raw.trim().replace(/\.git$/i, "").replace(/\/+$/, "");
@@ -33,28 +43,89 @@ export function parseGitHubRepoInput(raw: string): { owner: string; repo: string
 
   // Handle owner/repo
   const parts = trimmed.split("/").filter(Boolean);
-  if (parts.length === 2 && /^[a-zA-Z0-9_.-]+$/.test(parts[0]) && /^[a-zA-Z0-9_.-]+$/.test(parts[1])) {
+  if (
+    parts.length === 2 &&
+    /^[a-zA-Z0-9_.-]+$/.test(parts[0]) &&
+    /^[a-zA-Z0-9_.-]+$/.test(parts[1])
+  ) {
     return { owner: parts[0], repo: parts[1] };
   }
 
   return null;
 }
 
+function isRateLimitHit(status: number, remaining: number | null, message = ""): boolean {
+  if (status === 429) return true;
+  if (status === 403 && (remaining === 0 || /rate limit/i.test(message))) return true;
+  return false;
+}
+
+function formatResetHint(resetAt: string | null): string {
+  if (!resetAt) return "in a few minutes";
+  const diffMin = Math.ceil((new Date(resetAt).getTime() - Date.now()) / 60_000);
+  if (!Number.isFinite(diffMin) || diffMin <= 1) return "shortly";
+  return `in ~${diffMin} min`;
+}
+
+function buildRawUrl(owner: string, repo: string, branch: string, path: string): string {
+  const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+  return `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(
+    repo
+  )}/${encodeURIComponent(branch)}/${encodedPath}`;
+}
+
+async function fetchRawReadme(
+  owner: string,
+  repoName: string,
+  branch: string
+): Promise<string | null> {
+  for (const candidate of ["README.md", "readme.md", "Readme.md"]) {
+    try {
+      const res = await fetch(buildRawUrl(owner, repoName, branch, candidate), {
+        next: { revalidate: REVALIDATE_SECONDS },
+      });
+      if (res.ok) {
+        const text = await res.text();
+        if (text.trim()) return text;
+      }
+    } catch {
+      // Ignore and try next candidate
+    }
+  }
+  return null;
+}
+
 export async function fetchGitHubRepoFullDetail(
   owner: string,
   repoName: string
-): Promise<{ data?: GitHubRepoFullDetail; error?: string; status?: number }> {
+): Promise<RepoDetailResult> {
   const key = `${owner.toLowerCase()}/${repoName.toLowerCase()}`;
   const hit = detailCache.get(key);
   if (hit && hit.expiresAt > Date.now()) {
     return { data: hit.data };
   }
 
+  const existing = inflightDetails.get(key);
+  if (existing) return existing;
+
+  const task = loadGitHubRepoFullDetail(owner, repoName, key, hit?.data).finally(() => {
+    inflightDetails.delete(key);
+  });
+  inflightDetails.set(key, task);
+  return task;
+}
+
+async function loadGitHubRepoFullDetail(
+  owner: string,
+  repoName: string,
+  key: string,
+  staleData?: GitHubRepoFullDetail
+): Promise<RepoDetailResult> {
   const headers = buildGitHubHeaders();
   const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repoName)}`;
 
   try {
-    const repoRes = await fetch(base, { headers, next: { revalidate: 600 } });
+    const repoRes = await fetch(base, { headers, next: { revalidate: REVALIDATE_SECONDS } });
     const rateLimit = {
       limit: repoRes.headers.get("x-ratelimit-limit")
         ? Number(repoRes.headers.get("x-ratelimit-limit"))
@@ -69,29 +140,61 @@ export async function fetchGitHubRepoFullDetail(
 
     if (!repoRes.ok) {
       if (repoRes.status === 404) {
-        return { error: `Repository "${owner}/${repoName}" was not found on GitHub.`, status: 404 };
-      }
-      if (repoRes.status === 403 && rateLimit.remaining === 0) {
         return {
-          error: "GitHub API rate limit reached. Add GITHUB_TOKEN in .env.local or try again shortly.",
-          status: 429,
+          error: `Repository "${owner}/${repoName}" was not found on GitHub.`,
+          status: 404,
         };
       }
-      return { error: `GitHub API returned status ${repoRes.status}.`, status: repoRes.status };
+
+      const errBody = (await repoRes.json().catch(() => ({}))) as { message?: string };
+      if (isRateLimitHit(repoRes.status, rateLimit.remaining, errBody.message)) {
+        if (staleData) {
+          return { data: staleData };
+        }
+        return {
+          error: `GitHub API rate limit reached on the server. Quota resets ${formatResetHint(
+            rateLimit.resetAt
+          )}.`,
+          status: 429,
+          rateLimited: true,
+          resetAt: rateLimit.resetAt,
+        };
+      }
+
+      if (staleData) {
+        return { data: staleData };
+      }
+
+      return {
+        error: errBody.message || `GitHub API returned status ${repoRes.status}.`,
+        status: repoRes.status,
+      };
     }
 
     const repo = (await repoRes.json()) as GitHubRepo;
     const branch = repo.default_branch || "main";
 
-    const [langRes, contribRes, commitsRes, releaseRes, readmeRes, treeRes] = await Promise.all([
-      fetch(`${base}/languages`, { headers, next: { revalidate: 600 } }).catch(() => null),
-      fetch(`${base}/contributors?per_page=8`, { headers, next: { revalidate: 600 } }).catch(() => null),
-      fetch(`${base}/commits?per_page=6`, { headers, next: { revalidate: 600 } }).catch(() => null),
-      fetch(`${base}/releases/latest`, { headers, next: { revalidate: 600 } }).catch(() => null),
-      fetch(`${base}/readme`, { headers, next: { revalidate: 600 } }).catch(() => null),
+    // Fetch README from raw.githubusercontent.com first to save 1 REST API call per repo
+    const [langRes, contribRes, commitsRes, releaseRes, rawReadme, treeRes] = await Promise.all([
+      fetch(`${base}/languages`, { headers, next: { revalidate: REVALIDATE_SECONDS } }).catch(
+        () => null
+      ),
+      fetch(`${base}/contributors?per_page=8`, {
+        headers,
+        next: { revalidate: REVALIDATE_SECONDS },
+      }).catch(() => null),
+      fetch(`${base}/commits?per_page=6`, {
+        headers,
+        next: { revalidate: REVALIDATE_SECONDS },
+      }).catch(() => null),
+      fetch(`${base}/releases/latest`, {
+        headers,
+        next: { revalidate: REVALIDATE_SECONDS },
+      }).catch(() => null),
+      fetchRawReadme(owner, repoName, branch),
       fetch(`${base}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
         headers,
-        next: { revalidate: 600 },
+        next: { revalidate: REVALIDATE_SECONDS },
       }).catch(() => null),
     ]);
 
@@ -99,9 +202,7 @@ export async function fetchGitHubRepoFullDetail(
       langRes && langRes.ok ? ((await langRes.json()) as Record<string, number>) : {};
 
     const contributors =
-      contribRes && contribRes.ok
-        ? ((await contribRes.json()) as GitHubContributor[])
-        : [];
+      contribRes && contribRes.ok ? ((await contribRes.json()) as GitHubContributor[]) : [];
 
     let recentCommits: GitHubCommitItem[] = [];
     if (commitsRes && commitsRes.ok) {
@@ -122,11 +223,17 @@ export async function fetchGitHubRepoFullDetail(
     const latestRelease =
       releaseRes && releaseRes.ok ? ((await releaseRes.json()) as GitHubRelease) : null;
 
-    let readme: string | null = null;
-    if (readmeRes && readmeRes.ok) {
-      const readmeJson = (await readmeRes.json()) as { content?: string; encoding?: string };
-      if (readmeJson.content && readmeJson.encoding === "base64") {
-        readme = Buffer.from(readmeJson.content, "base64").toString("utf-8");
+    let readme = rawReadme;
+    if (!readme) {
+      const readmeRes = await fetch(`${base}/readme`, {
+        headers,
+        next: { revalidate: REVALIDATE_SECONDS },
+      }).catch(() => null);
+      if (readmeRes && readmeRes.ok) {
+        const readmeJson = (await readmeRes.json()) as { content?: string; encoding?: string };
+        if (readmeJson.content && readmeJson.encoding === "base64") {
+          readme = Buffer.from(readmeJson.content, "base64").toString("utf-8");
+        }
       }
     }
 
@@ -160,6 +267,9 @@ export async function fetchGitHubRepoFullDetail(
     detailCache.set(key, { data: detail, expiresAt: Date.now() + DETAIL_TTL_MS });
     return { data: detail };
   } catch (err) {
+    if (staleData) {
+      return { data: staleData };
+    }
     return {
       error: err instanceof Error ? err.message : "Failed to fetch repository details.",
       status: 500,
@@ -170,12 +280,37 @@ export async function fetchGitHubRepoFullDetail(
 export async function fetchGitHubFileContent(
   owner: string,
   repo: string,
-  path: string
+  path: string,
+  branch = "HEAD"
 ): Promise<{ content?: string; error?: string }> {
+  // Try raw.githubusercontent.com first — does NOT consume the 60/hr GitHub REST API quota
   try {
+    const rawRes = await fetch(buildRawUrl(owner, repo, branch, path), {
+      next: { revalidate: REVALIDATE_SECONDS },
+    });
+    if (rawRes.ok) {
+      const contentLength = Number(rawRes.headers.get("content-length") || "0");
+      if (contentLength > 150_000) {
+        return { error: "File is larger than 150 KB; view directly on GitHub." };
+      }
+      const text = await rawRes.text();
+      if (text.length > 150_000) {
+        return { error: "File is larger than 150 KB; view directly on GitHub." };
+      }
+      if (text.includes("\u0000")) {
+        return { error: "Binary or directory entry cannot be previewed as text." };
+      }
+      return { content: text };
+    }
+  } catch {
+    // Fall back to GitHub REST API below
+  }
+
+  try {
+    const refQuery = branch && branch !== "HEAD" ? `?ref=${encodeURIComponent(branch)}` : "";
     const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
       repo
-    )}/contents/${path.split("/").map(encodeURIComponent).join("/")}`;
+    )}/contents/${path.split("/").map(encodeURIComponent).join("/")}${refQuery}`;
     const res = await fetch(url, { headers: buildGitHubHeaders() });
     if (!res.ok) {
       return { error: `Unable to load file (${res.status}).` };

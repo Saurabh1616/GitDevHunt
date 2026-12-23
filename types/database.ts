@@ -83,6 +83,29 @@ export interface RepoAISummary {
   generatedAt: string;
 }
 
+export interface GitDiagramEdge {
+  from: string;
+  to: string;
+  label: string;
+  dashed?: boolean;
+}
+
+export interface GitDiagramNode {
+  id: string;
+  title: string;
+  fileName: string;
+  path: string;
+  kind: "actor" | "page" | "api" | "component" | "service" | "data" | "infra";
+  group: string;
+}
+
+export interface GitDiagramGroup {
+  id: string;
+  label: string;
+  tone: "blue" | "amber" | "rose" | "emerald" | "violet";
+  nodeIds: string[];
+}
+
 export interface GitDiagramResult {
   mermaidCode: string;
   explanation: string;
@@ -93,7 +116,12 @@ export interface GitDiagramResult {
   }[];
   nodePaths: Record<string, string>;
   detectedStack: string[];
-  generatedBy: "ai" | "tree-analyzer";
+  generatedBy: "ai" | "code-analyzer" | "tree-analyzer";
   provider?: string;
   generatedAt: string;
+  analyzedFilesCount?: number;
+  importEdgesCount?: number;
+  nodes?: GitDiagramNode[];
+  edges?: GitDiagramEdge[];
+  groups?: GitDiagramGroup[];
 }
