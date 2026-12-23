@@ -17,19 +17,19 @@ export function Footer() {
           </div>
 
           <div className="flex flex-wrap gap-5 text-xs text-[var(--text-secondary)]">
-            <Link href="/github?preset=viral" className="hover:text-[var(--text-primary)]">
+            <Link href="/github?preset=viral" prefetch={false} className="hover:text-[var(--text-primary)]">
               Viral
             </Link>
-            <Link href="/github?preset=devtools" className="hover:text-[var(--text-primary)]">
+            <Link href="/github?preset=devtools" prefetch={false} className="hover:text-[var(--text-primary)]">
               DevTools
             </Link>
-            <Link href="/github?preset=ai" className="hover:text-[var(--text-primary)]">
+            <Link href="/github?preset=ai" prefetch={false} className="hover:text-[var(--text-primary)]">
               AI
             </Link>
-            <Link href="/github?preset=hidden-gems" className="hover:text-[var(--text-primary)]">
+            <Link href="/github?preset=hidden-gems" prefetch={false} className="hover:text-[var(--text-primary)]">
               Hidden Gems
             </Link>
-            <Link href="/github?preset=learning" className="hover:text-[var(--text-primary)]">
+            <Link href="/github?preset=learning" prefetch={false} className="hover:text-[var(--text-primary)]">
               Learning
             </Link>
             <Link href="/diagram" className="text-[var(--text-primary)] font-medium hover:underline">

@@ -194,7 +194,7 @@ async function loadGitHubRepoFullDetail(
       fetchRawReadme(owner, repoName, branch),
       fetch(`${base}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
         headers,
-        next: { revalidate: REVALIDATE_SECONDS },
+        cache: "no-store",
       }).catch(() => null),
     ]);
 

@@ -2,7 +2,7 @@ import React from "react";
 import { HomeClient } from "@/components/discovery/home-client";
 import { fetchGitHubTrending } from "@/lib/github/trending";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 1800;
 
 export default async function HomePage() {
   // Fetch only the 2 primary feeds on SSR to conserve GitHub's 10/min unauthenticated search quota;

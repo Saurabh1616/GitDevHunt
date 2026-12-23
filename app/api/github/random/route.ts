@@ -11,5 +11,8 @@ export async function GET() {
   }
 
   const picked = data.repos[Math.floor(Math.random() * data.repos.length)];
-  return NextResponse.json({ full_name: picked.full_name });
+  return NextResponse.json(
+    { full_name: picked.full_name },
+    { headers: { "Cache-Control": "public, s-maxage=120, stale-while-revalidate=600" } }
+  );
 }

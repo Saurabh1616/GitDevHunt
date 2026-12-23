@@ -52,7 +52,7 @@ export function GitHubClient({ initialData }: { initialData: GitHubTrendingRespo
   const [topic, setTopic] = useState(searchParams.get("topic") || "");
   const [query, setQuery] = useState(searchParams.get("q") || "");
   const [loading, setLoading] = useState(false);
-  const [autoSync, setAutoSync] = useState(true);
+  const [autoSync, setAutoSync] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>("Just synced");
 
   const runFetch = async (
@@ -94,10 +94,50 @@ export function GitHubClient({ initialData }: { initialData: GitHubTrendingRespo
   };
 
   useEffect(() => {
+    const isDefault =
+      preset === "viral" &&
+      language === "All" &&
+      period === "weekly" &&
+      sort === "stars" &&
+      !topic.trim() &&
+      !query.trim();
+    if (isDefault) return;
+
+    let cancelled = false;
+    const apiQs = new URLSearchParams();
+    if (preset) apiQs.set("preset", preset);
+    if (language && language !== "All") apiQs.set("language", language);
+    if (period) apiQs.set("period", period);
+    if (sort) apiQs.set("sort", sort);
+    if (topic.trim()) apiQs.set("topic", topic.trim());
+    if (query.trim()) apiQs.set("q", query.trim());
+
+    fetch(`/api/github/trending?${apiQs.toString()}`)
+      .then((res) => (res.ok ? (res.json() as Promise<GitHubTrendingResponse>) : null))
+      .then((next) => {
+        if (cancelled || !next) return;
+        setData(next);
+        setLastSyncedAt(
+          new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+        );
+      })
+      .catch(() => {
+        // Keep initial feed on transient fetch failure
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     if (!autoSync) return;
     const id = setInterval(() => {
-      runFetch({ preset, language, period, sort, topic, query }, true);
-    }, 300_000);
+      if (document.visibilityState === "visible") {
+        runFetch({ preset, language, period, sort, topic, query }, false);
+      }
+    }, 900_000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSync, preset, language, period, sort, topic, query]);

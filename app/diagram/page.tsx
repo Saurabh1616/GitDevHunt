@@ -99,6 +99,7 @@ export default function DiagramLauncherPage() {
             <Link
               key={item.slug}
               href={`/repo/${item.slug}#diagram`}
+              prefetch={false}
               className="flex items-center justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 hover:border-[var(--border-strong)] transition-colors"
             >
               <div>

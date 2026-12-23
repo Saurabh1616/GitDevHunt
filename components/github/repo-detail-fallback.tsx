@@ -61,6 +61,38 @@ function formatReset(resetAt?: string | null): string {
   return `in ~${mins} min`;
 }
 
+const CLIENT_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function readCachedRepo(key: string): { detail: GitHubRepoFullDetail; diagram: GitDiagramResult } | null {
+  try {
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      expiresAt: number;
+      detail: GitHubRepoFullDetail;
+      diagram: GitDiagramResult;
+    };
+    if (parsed && parsed.expiresAt > Date.now() && parsed.detail && parsed.diagram) {
+      return { detail: parsed.detail, diagram: parsed.diagram };
+    }
+    sessionStorage.removeItem(key);
+  } catch {
+    // Ignore storage access/parse errors
+  }
+  return null;
+}
+
+function writeCachedRepo(key: string, detail: GitHubRepoFullDetail, diagram: GitDiagramResult) {
+  try {
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({ expiresAt: Date.now() + CLIENT_CACHE_TTL_MS, detail, diagram })
+    );
+  } catch {
+    // Ignore quota exceeded errors
+  }
+}
+
 export function RepoDetailFallback({ owner, repo, serverResetAt }: RepoDetailFallbackProps) {
   const [detail, setDetail] = useState<GitHubRepoFullDetail | null>(null);
   const [diagram, setDiagram] = useState<GitDiagramResult | null>(null);
@@ -70,8 +102,19 @@ export function RepoDetailFallback({ owner, repo, serverResetAt }: RepoDetailFal
 
   useEffect(() => {
     let cancelled = false;
+    const cacheKey = `devhunt:repo:v1:${owner.toLowerCase()}/${repo.toLowerCase()}`;
 
     async function load() {
+      if (retryKey === 0) {
+        const cached = readCachedRepo(cacheKey);
+        if (cached) {
+          setDetail(cached.detail);
+          setDiagram(cached.diagram);
+          setLoading(false);
+          return;
+        }
+      }
+
       try {
         const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(
           repo
@@ -98,7 +141,7 @@ export function RepoDetailFallback({ owner, repo, serverResetAt }: RepoDetailFal
           }
           if (repoRes.status === 429 || (repoRes.status === 403 && rateLimit.remaining === 0)) {
             setError(
-              `GitHub API rate limit reached for both server and browser. Quota resets ${formatReset(
+              `GitHub API rate limit reached for your browser IP. Quota resets ${formatReset(
                 rateLimit.resetAt
               )}.`
             );
@@ -182,8 +225,10 @@ export function RepoDetailFallback({ owner, repo, serverResetAt }: RepoDetailFal
 
         setDetail(loadedDetail);
         const rich = await buildRichCodeDiagram(loadedDetail).catch(() => null);
+        const finalDiagram = rich ? rich.diagram : buildDeterministicDiagram(loadedDetail);
         if (!cancelled) {
-          setDiagram(rich ? rich.diagram : buildDeterministicDiagram(loadedDetail));
+          setDiagram(finalDiagram);
+          writeCachedRepo(cacheKey, loadedDetail, finalDiagram);
         }
       } catch {
         if (!cancelled) {
@@ -216,7 +261,7 @@ export function RepoDetailFallback({ owner, repo, serverResetAt }: RepoDetailFal
         </div>
         <h1 className="text-xl font-semibold">Loading {owner}/{repo}</h1>
         <p className="text-sm text-[var(--text-secondary)]">
-          Server GitHub quota is temporarily busy — fetching repository details directly from GitHub.
+          Fetching repository metadata, file tree, and live architecture graph directly from GitHub.
         </p>
       </div>
     );

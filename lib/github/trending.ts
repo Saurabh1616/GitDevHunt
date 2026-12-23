@@ -35,9 +35,11 @@ export interface GitHubTrendingResponse {
 interface CacheEntry {
   data: GitHubTrendingResponse;
   expiresAt: number;
+  cachedAt: number;
 }
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
+const FRESH_COOLDOWN_MS = 2 * 60 * 1000;
 const REVALIDATE_SECONDS = 1800;
 const cache = new Map<string, CacheEntry>();
 const inflightTrending = new Map<string, Promise<GitHubTrendingResponse>>();
@@ -76,11 +78,12 @@ export async function fetchGitHubTrending(
 
   const cacheKey = JSON.stringify({ preset, language, topic, period, sort, query, perPage });
   const hit = cache.get(cacheKey);
-  if (!fresh && hit && hit.expiresAt > Date.now()) {
+  const now = Date.now();
+  if (hit && ((!fresh && hit.expiresAt > now) || (fresh && now - hit.cachedAt < FRESH_COOLDOWN_MS))) {
     return { ...hit.data, cached: true };
   }
 
-  const existing = !fresh ? inflightTrending.get(cacheKey) : undefined;
+  const existing = inflightTrending.get(cacheKey);
   if (existing) {
     return existing;
   }
@@ -268,7 +271,7 @@ async function loadGitHubTrending(params: {
       cached: false,
     };
 
-    cache.set(cacheKey, { data: result, expiresAt: Date.now() + CACHE_TTL_MS });
+    cache.set(cacheKey, { data: result, expiresAt: Date.now() + CACHE_TTL_MS, cachedAt: Date.now() });
     return result;
   } catch (err) {
     const message = err instanceof Error ? err.message : "Failed to connect to GitHub API.";

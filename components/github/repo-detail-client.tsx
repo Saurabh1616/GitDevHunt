@@ -173,7 +173,7 @@ export function RepoDetailClient({ detail, initialDiagram }: RepoDetailClientPro
               {repo.topics.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {repo.topics.map((t) => (
-                    <Link key={t} href={`/github?topic=${encodeURIComponent(t)}`}>
+                    <Link key={t} href={`/github?topic=${encodeURIComponent(t)}`} prefetch={false}>
                       <Badge variant="default" className="font-mono text-[11px] hover:border-cyan-400/40">
                         #{t}
                       </Badge>

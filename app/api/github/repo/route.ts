@@ -26,7 +26,10 @@ export async function GET(request: Request) {
     if (fileRes.error) {
       return NextResponse.json({ error: fileRes.error }, { status: 400 });
     }
-    return NextResponse.json({ content: fileRes.content, path });
+    return NextResponse.json(
+      { content: fileRes.content, path },
+      { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400" } }
+    );
   }
 
   const res = await fetchGitHubRepoFullDetail(owner, repo);
@@ -34,5 +37,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: res.error }, { status: res.status || 400 });
   }
 
-  return NextResponse.json({ detail: res.data });
+  return NextResponse.json(
+    { detail: res.data },
+    { headers: { "Cache-Control": "public, s-maxage=1800, stale-while-revalidate=86400" } }
+  );
 }

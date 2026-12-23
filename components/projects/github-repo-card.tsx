@@ -23,7 +23,7 @@ export function GitHubRepoCard({ repo }: { repo: GitHubRepo }) {
     <article className="group flex flex-col justify-between rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 transition-colors duration-150 hover:border-[var(--border-strong)]">
       <div>
         <div className="flex items-start justify-between gap-3">
-          <Link href={detailHref} className="flex items-center gap-2.5 min-w-0">
+          <Link href={detailHref} prefetch={false} className="flex items-center gap-2.5 min-w-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={repo.owner.avatar_url}
@@ -46,7 +46,7 @@ export function GitHubRepoCard({ repo }: { repo: GitHubRepo }) {
           </span>
         </div>
 
-        <Link href={detailHref} className="mt-3 block">
+        <Link href={detailHref} prefetch={false} className="mt-3 block">
           <p className="line-clamp-2 text-xs leading-relaxed text-[var(--text-secondary)]">
             {repo.description || "No description provided."}
           </p>
@@ -69,6 +69,7 @@ export function GitHubRepoCard({ repo }: { repo: GitHubRepo }) {
             <Link
               key={topic}
               href={`/github?topic=${encodeURIComponent(topic)}`}
+              prefetch={false}
               className="rounded border border-[var(--border-subtle)] px-1.5 py-0.5 font-mono text-[10px] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
               {topic}
@@ -80,12 +81,14 @@ export function GitHubRepoCard({ repo }: { repo: GitHubRepo }) {
           <div className="flex items-center gap-1.5">
             <Link
               href={detailHref}
+              prefetch={false}
               className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
             >
               Inspect
             </Link>
             <Link
               href={diagramHref}
+              prefetch={false}
               className="inline-flex items-center gap-1 rounded border border-[var(--border-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-emerald-500/40 hover:text-emerald-500 dark:hover:text-emerald-400 transition-colors"
             >
               <Network className="h-3 w-3" />

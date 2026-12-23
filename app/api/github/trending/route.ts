@@ -32,5 +32,9 @@ export async function GET(request: Request) {
     perPage,
     fresh,
   });
-  return NextResponse.json(data);
+  const headers: Record<string, string> =
+    !fresh && !data.error
+      ? { "Cache-Control": "public, s-maxage=900, stale-while-revalidate=3600" }
+      : { "Cache-Control": "no-store" };
+  return NextResponse.json(data, { headers });
 }

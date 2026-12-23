@@ -73,7 +73,7 @@ export function HomeClient({
   });
   const [tabError, setTabError] = useState<string>(error || "");
   const [loadingTab, setLoadingTab] = useState(false);
-  const [autoSync, setAutoSync] = useState(true);
+  const [autoSync, setAutoSync] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<string>("Just synced");
   const [newSyncCount, setNewSyncCount] = useState(0);
@@ -148,8 +148,10 @@ export function HomeClient({
   useEffect(() => {
     if (!autoSync) return;
     const id = setInterval(() => {
-      fetchTabRepos(activeTab, true);
-    }, 300_000);
+      if (document.visibilityState === "visible") {
+        fetchTabRepos(activeTab, false);
+      }
+    }, 900_000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSync, activeTab]);
@@ -183,7 +185,7 @@ export function HomeClient({
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-mono text-[var(--text-secondary)]">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                Live GitHub Feed · Auto-Sync Active
+                Live GitHub Feed · Edge Cached
               </div>
 
               <h1 className="text-3xl font-semibold tracking-[-0.03em] sm:text-5xl leading-[1.08] text-[var(--text-primary)]">
@@ -252,6 +254,7 @@ export function HomeClient({
                   <Link
                     key={repo.id}
                     href={`/repo/${repo.full_name}`}
+                    prefetch={false}
                     className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-[var(--bg-elevated)]/50 transition-colors"
                   >
                     <div className="flex items-center gap-3 min-w-0">
@@ -368,7 +371,7 @@ export function HomeClient({
         )}
 
         <div className="flex justify-center pt-1">
-          <Link href={`/github?preset=${activeTab === "hidden" ? "hidden-gems" : activeTab}`}>
+          <Link href={`/github?preset=${activeTab === "hidden" ? "hidden-gems" : activeTab}`} prefetch={false}>
             <Button variant="outline" size="sm">
               View full {activeTab} feed
               <ArrowRight className="h-3.5 w-3.5" />
@@ -395,6 +398,7 @@ export function HomeClient({
                   <Link
                     key={slug}
                     href={`/repo/${slug}`}
+                    prefetch={false}
                     className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1 text-xs font-mono text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
                   >
                     {slug}
