@@ -7,11 +7,10 @@ export function Footer() {
     <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="flex items-center gap-2.5">
-            <BrandLogo size={22} />
-            <span className="text-sm font-semibold tracking-tight">
-              DevHunt
-            </span>
+          <div className="flex items-center gap-3">
+            <Link href="/" aria-label="DevHunt Home" className="shrink-0">
+              <BrandLogo variant="wordmark" height={22} />
+            </Link>
             <span className="hidden sm:inline text-xs text-[var(--text-secondary)]">
               — Live GitHub discovery, architecture diagrams &amp; security audits.
             </span>

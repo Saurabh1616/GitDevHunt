@@ -57,11 +57,12 @@ export function Navbar() {
     <header className="sticky top-0 z-40 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)]/90 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <div className="flex items-center gap-6">
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <BrandLogo size={28} className="transition-transform duration-150 group-hover:scale-105" />
-            <span className="text-sm font-semibold tracking-tight text-[var(--text-primary)]">
-              DevHunt
-            </span>
+          <Link href="/" className="flex items-center shrink-0 group" aria-label="DevHunt Home">
+            <BrandLogo
+              variant="wordmark"
+              height={26}
+              className="transition-opacity duration-150 group-hover:opacity-85"
+            />
           </Link>
 
           <nav className="hidden lg:flex items-center gap-0.5">
