@@ -41,6 +41,19 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Match 125% comfortable scale at default 100% zoom on desktop */
+@media (min-width: 1024px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+
+@media (min-width: 1280px) {
+  html {
+    font-size: 125%;
+  }
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);

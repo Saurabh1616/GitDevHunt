@@ -76,7 +76,7 @@ export function Navbar() {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                    "rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 transition-colors",
                     active
                       ? "bg-[var(--bg-elevated)] text-[var(--text-primary)]"
                       : "text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
@@ -92,11 +92,11 @@ export function Navbar() {
         <div className="flex items-center gap-2">
           <button
             onClick={() => window.dispatchEvent(new Event("devhunt:open-cmd"))}
-            className="hidden md:flex items-center gap-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            className="hidden xl:flex items-center gap-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-xs whitespace-nowrap shrink-0 text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <span className="flex items-center gap-1.5">
               <Search className="h-3.5 w-3.5" />
-              <span>Search or paste owner/repo</span>
+              <span>Search or paste repo</span>
             </span>
             <kbd className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 text-[10px] font-mono">
               ⌘K
@@ -104,19 +104,30 @@ export function Navbar() {
           </button>
 
           <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => window.dispatchEvent(new Event("devhunt:open-cmd"))}
+            aria-label="Search repositories"
+            title="Search or paste owner/repo (⌘K)"
+            className="xl:hidden shrink-0"
+          >
+            <Search className="h-4 w-4 text-[var(--text-secondary)]" />
+          </Button>
+
+          <Button
             variant="outline"
             size="sm"
             onClick={handleSurpriseMe}
             disabled={surprising}
             title="Open a random viral GitHub repo"
-            className="hidden sm:inline-flex"
+            className="hidden sm:inline-flex whitespace-nowrap shrink-0"
           >
             <Shuffle className={cn("h-3.5 w-3.5", surprising && "animate-spin")} />
             <span>Random</span>
           </Button>
 
-          <Link href="/diagram" className="hidden sm:block">
-            <Button size="sm" variant="default">
+          <Link href="/diagram" className="hidden sm:block shrink-0">
+            <Button size="sm" variant="default" className="whitespace-nowrap">
               Diagram Repo
             </Button>
           </Link>
