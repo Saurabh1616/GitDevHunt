@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 import { ThemeProvider } from "@/components/layout/theme-provider";
 import { Navbar } from "@/components/navigation/navbar";
@@ -18,18 +19,17 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "DevHunt — Viral & Helpful GitHub Repos + Developer Workbench",
     template: "%s | DevHunt",
   },
   description:
     "Discover viral and helpful GitHub repositories, inspect full repository intelligence, and generate interactive GitDiagram architecture visualizations.",
-  openGraph: {
-    title: "DevHunt — GitHub Discovery & Developer Workbench",
-    description:
-      "Discover viral and helpful GitHub repositories with GitDiagram, Gitingest, Gitpod, GitMVP, Codecov CI, and OSV security scans.",
-    type: "website",
-  },
+  alternates: { canonical: "./" },
+  // Title and description are left out so each page's own are used.
+  openGraph: { siteName: "DevHunt", type: "website", url: "./" },
+  twitter: { card: "summary_large_image" },
 };
 
 export default function RootLayout({

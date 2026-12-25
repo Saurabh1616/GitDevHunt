@@ -1,0 +1,15 @@
+# DevHunt
+
+> Finds viral and useful GitHub repositories, and shows how any public repository is put together.
+
+## Pages
+
+- [Home](https://gitdevhunt.vercel.app/): repositories trending now
+- [Explore](https://gitdevhunt.vercel.app/github): filter by preset, language, topic, period and sort order
+- [Diagrams](https://gitdevhunt.vercel.app/diagram): turn a public repository into an interactive architecture diagram
+
+Any public repository has a page at `https://gitdevhunt.vercel.app/repo/{owner}/{name}` with its languages, contributors, commits, file tree, README and diagram. These pages are for people; crawlers are asked not to fetch them. The data comes from the GitHub API.
+
+## Optional
+
+- [Source code](https://github.com/Saurabh1616/GitDevHunt)
